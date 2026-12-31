@@ -17,6 +17,9 @@ const settingsRoutes = require('./routes/settings');
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
+// The isolated Livingston router owns only this prefix.
+app.use('/livingston', require('./livingston')());
+
 app.use(cors({
   origin: process.env.NODE_ENV === 'production' ? 'https://backco.us' : 'http://localhost:3000',
   credentials: true

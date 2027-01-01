@@ -114,8 +114,27 @@ printf '200' ''')
         self.deploy('failed')
         self.assertEqual(run('git','rev-parse','HEAD',cwd=self.repo),ok)
         (self.repo/'backend/server.js').write_text('local edit')
-        self.deploy('failed')
+        blocked=self.deploy('failed')
+        self.assertIn('backend/server.js', blocked['message'])
+        self.assertNotIn('local edit', blocked['message'])
         self.assertEqual((self.repo/'backend/server.js').read_text(),'local edit')
+    def test_staged_package_edit_is_preserved(self):
+        manifest = self.repo/'backend/package.json'
+        manifest.write_text('{"dependencies":{"pdfkit":"^0.18.0"}}')
+        run('git','add','backend/package.json',cwd=self.repo)
+        stopped=self.deploy('failed')
+        self.assertIn('backend/package.json',stopped['message'])
+        self.assertNotIn('pdfkit',stopped['message'])
+        self.assertEqual(run('git','show',':backend/package.json',cwd=self.repo),manifest.read_text())
+        self.assertFalse((self.state/'pm.log').exists())
+    def test_missing_invoice_dependency_stops_before_publish(self):
+        (self.remote/'backend/routes').mkdir()
+        (self.remote/'backend/routes/invoices.js').write_text("require('./missing-invoice-module')")
+        self.commit('incomplete release')
+        stopped=self.deploy('failed')
+        self.assertIn('invoice route',stopped['message'])
+        self.assertFalse((self.repo/'backend/routes').exists())
+        self.assertNotIn('restart', (self.state/'pm.log').read_text())
     def test_nginx_matching(self):
         d=self.root/'sites-enabled'
         d.mkdir()

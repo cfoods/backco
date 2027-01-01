@@ -20,7 +20,7 @@ check_site() {
     [[ $result == 200 || ( $1 == / && $result == 30[1278] ) ]]
 }
 healthy() {
-    for attempt in {1..12}; do
+    for _ in {1..12}; do
         if curl --noproxy '*' -fsS --max-time 3 -o /dev/null http://127.0.0.1:3000/demo &&
            check_site / && check_site /home/ && check_site /demo; then return 0; fi
         sleep 1
@@ -28,7 +28,7 @@ healthy() {
     return 1
 }
 STEP=pull
-OLD= NEW= SYNCED= MOVED= PULLED= RESTARTED= SAME=
+OLD='' NEW='' SYNCED='' MOVED='' PULLED='' RESTARTED='' SAME=''
 rollback() {
     trap - ERR HUP INT TERM
     set +e
@@ -77,14 +77,24 @@ ev run started "$RUN"
 ev pull running
 [[ -d "$WEB/home" && -d "$WEB/admin" && -f "$REPO/backend/server.js" && -d "$REPO/frontend" ]] || fail "Check the live folder and the Git checkout."
 [[ $(g branch --show-current) == main && $(g rev-parse --abbrev-ref '@{u}') == origin/main ]] || fail "Expected main tracking origin/main."
-g diff --quiet && g diff --cached --quiet || fail "Tracked files have local edits. They were left alone."
+if ! g diff --quiet || ! g diff --cached --quiet; then
+    # Show the operator which tracked file blocked the update without exposing its contents.
+    changes=$(g -c core.quotePath=true status --porcelain=v1 --untracked-files=no --no-renames)
+    [[ -n $changes ]] || fail "Could not verify the Git checkout. No files changed."
+    mapfile -t paths <<<"$changes"
+    first=${paths[0]:3:150}
+    if (( ${#paths[@]} > 1 )); then first+=" and $((${#paths[@]} - 1)) more"; fi
+    fail "Local edits in $first. The updater left them in place. Review the changes on the server before retrying."
+fi
 pm2 describe backco-backend >/dev/null || fail "PM2 could not find backco-backend."
 OLD=$(g rev-parse HEAD)
 ev run from "$OLD"
 LIVE=$OLD
 if [[ -e "$STATE/live-commit" ]]; then
     read -r LIVE < "$STATE/live-commit"
-    [[ "$LIVE" =~ ^[0-9a-f]{40}$ ]] && g merge-base --is-ancestor "$LIVE" "$OLD" || fail "The live version has diverged from this checkout."
+    if [[ ! "$LIVE" =~ ^[0-9a-f]{40}$ ]] || ! g merge-base --is-ancestor "$LIVE" "$OLD"; then
+        fail "The live version has diverged from this checkout."
+    fi
 fi
 g fetch --quiet origin main
 g merge-base --is-ancestor "$OLD" origin/main || fail "The server has commits outside origin/main. No files changed."
@@ -100,15 +110,22 @@ ev pull ok "GitHub main at ${NEW:0:7}"
 STEP=check
 ev check running
 while IFS= read -r -d '' file; do node --check "$file"; done < <(find "$WORK/release/backend" -name '*.js' -type f -print0)
-if [[ -f "$WORK/release/backend/test/demo.test.js" && -f "$REPO/backend/node_modules/express/package.json" ]]; then
-    NODE_PATH="$REPO/backend/node_modules" node --test "$WORK/release/backend/test/demo.test.js"
-fi
 DEPS=
+MODULES="$REPO/backend/node_modules"
 if ! g diff --quiet "$LIVE" "$NEW" -- backend/package.json backend/package-lock.json; then
     DEPS=1
+    MODULES="$WORK/release/backend/node_modules"
     (cd "$WORK/release/backend"
      if [[ -f package-lock.json ]]; then npm ci --ignore-scripts --omit=dev --no-audit --no-fund
      else npm install --ignore-scripts --omit=dev --no-package-lock --no-audit --no-fund; fi)
+fi
+# Test the dependencies that PM2 will actually use, including the invoice PDF route.
+if [[ -f "$WORK/release/backend/routes/invoices.js" ]]; then
+    (cd "$WORK/release/backend" && NODE_PATH="$MODULES" node -e "require('./routes/invoices')") ||
+        fail "The invoice route could not load. Check the server dependencies in the private update log."
+fi
+if [[ -f "$WORK/release/backend/test/demo.test.js" ]]; then
+    NODE_PATH="$MODULES" node --test "$WORK/release/backend/test/demo.test.js"
 fi
 ev check ok
 STEP=backup
@@ -146,6 +163,6 @@ rm -rf -- "$WORK/release"
 printf '%s\n' "$NEW" > "$STATE/live-commit.tmp"
 mv "$STATE/live-commit.tmp" "$STATE/live-commit"
 trap - ERR HUP INT TERM
-ev run done "$NEW"
+ev run "done" "$NEW"
 # Only the operator service itself may need a reload. PM2 has already restarted.
 if ! g diff --quiet "$LIVE" "$NEW" -- backend/update/server.py; then systemctl --no-block restart backco-update.service; fi

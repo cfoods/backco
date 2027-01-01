@@ -8,7 +8,7 @@ async function rig(t, { test: isTest = true, config = { target: TARGET, key: KEY
   lemro.use((q, r) => {
     asked.push({ m: q.method, u: q.path, b: q.body, h: q.headers }); if (q.get('Authorization') !== 'Bearer ' + KEY || q.get('X-Lemro-Target') !== TARGET) return r.status(403).json({ message: 'That key belongs to another website.' });
     if (q.path === '/api/v1/course') return r.json({ site: 'S', course: 'Any Course', test: isTest, linked: true, prices: [{ name: '18 holes', cents: 4200 }], notices: [], tag: 'x' });
-    if (q.path === '/api/v1/times') return r.json(q.body.op === 'open' ? { out: { ok: true, result: { date: '2027-05-01', times: [{ t: 480, left: 4 }] } }, course: { online: true } } : q.body.payload.first === 500 ? { out: { ok: false, message: 'That time is taken.' } } : { out: { ok: true, result: { id: 'B1' } } });
+    if (q.path === '/api/v1/times') return r.json(q.body.op === 'open' ? { out: { ok: true, result: { date: '2027-05-01', times: [{ t: 480, left: 4 }] } }, course: { online: true } } : q.body.payload.first === 500 ? { out: { ok: false, message: 'That time is taken.' } } : { out: { ok: true, result: { id: 'B1' } }, ...(q.body.type === 'booking.move' ? { mine: [{ id: 'B1', date: '2027-05-01', first: 480, ret: 600, holes: 18 }] } : {}) });
     if (q.path === '/api/v1/test' && !old) return r.json(q.body.op === 'menu' ? { menu: { bar: [] } } : q.body.payload.kind === 'storage' ? { out: { ok: false, code: 'setup', message: 'Set up the barn.' } } : q.body.payload.kind === 'sim' ? { out: { ok: false, code: 'conflict', message: 'Taken.' } } : { out: { ok: true, result: { kind: 'bar', page: '/sales', notes: [], sold: [{ no: '7001' }] } } });
     r.status(404).json({ message: 'no' });
   });
@@ -45,4 +45,11 @@ test('another website, a bad amount and a missing key are turned away', async t 
   for (const x of [{ kind: 'owner.wipe' }, { kind: 'gift', cents: 1.5 }, { kind: 'bar', items: [{ sku: 'A', qty: 99 }] }, { kind: 'bar', items: [null] }, { kind: 'bar', pay: 'free' }, { kind: 'sim', date: 'soon' }, { kind: 'bar', id: 'short' }]) assert.equal((await a.post('test', { id, ...x })).status, 400, JSON.stringify(x)); assert.equal(a.asked.length, 0);
   const none = await rig(t, { config: { target: '', key: '' } }); assert.equal((await fetch(none.origin + '/demo/api/course')).status, 503);
   const wrong = await rig(t, { config: { target: 'site-ffffffffffff', key: KEY } }), r = await fetch(wrong.origin + '/demo/api/course'); assert.equal(r.status, 403); assert.match((await r.json()).message, /another website/);
+});
+test('a booked tee time can change between 9 and 18 holes', async t => {
+  const { post, asked } = await rig(t), b = { id, token, booking: 'B1', date: '2027-05-01', time: 480 };
+  const r = await (await post('holes', { ...b, holes: 18, players: 4 })).json(); assert.deepEqual(r, { id: 'B1', date: '2027-05-01', time: 480, back: 600, holes: 18 });
+  assert.equal(asked.at(-1).b.type, 'booking.move'); assert.deepEqual(asked.at(-1).b.payload, { id: 'B1', date: '2027-05-01', first: 480, holes: 18 });
+  for (const bad of [{ holes: 12 }, { holes: 18, time: -1 }, { holes: 18, date: 'x' }, { holes: 18, booking: 7 }]) assert.equal((await post('holes', { ...b, ...bad })).status, 400);
+  assert.equal((await post('holes', { ...b, holes: 18, time: 500 })).status, 409);
 });

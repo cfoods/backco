@@ -32,17 +32,20 @@ async function times() {
     $('times').replaceChildren(...(d.times.length ? d.times.map(x => { const b = make('button', clock(x.t)); b.type = 'button'; b.append(make('small', `${x.left} open`)); b.onclick = () => book(d.date, x.t, b); return b; }) : [make('p', d.online ? 'No open times that day.' : 'Online booking is off in the golf program.', 'quiet')]));
   } catch (e) { if (n === turn) $('times').replaceChildren(make('p', e.message, 'quiet')); }
 }
+/** "Tue, Jun 15, 7:30 AM and 9:30 AM, 18 holes". A nine-hole course plays 18 by going off again, so it has two times. */
+const spot = x => `${nice(x.date)}, ${clock(x.time)}${x.back != null ? ` and ${clock(x.back)}` : ''}${x.holes ? `, ${x.holes} holes` : ''}`;
 async function book(date, time, b) {
   b.disabled = true; $('said').textContent = 'Booking…'; const token = fresh();
-  try { const r = await ask('book', { id: fresh(), token, date, time, holes: +$('holes').value, players: +$('players').value, name: $('who').value }); keep([{ booking: r.id, token, date, time }, ...mine()]); $('said').textContent = `Booked ${nice(date)} at ${clock(time)}. It’s on the course’s tee sheet now.`; list(); }
+  try { const r = await ask('book', { id: fresh(), token, date, time, holes: +$('holes').value, players: +$('players').value, name: $('who').value }); const x = { booking: r.id, token, date, time, holes: r.holes ?? +$('holes').value, back: r.back ?? null }; keep([x, ...mine()]); $('said').textContent = `Booked ${spot(x)}. It’s on the course’s tee sheet now.`; list(); }
   catch (e) { $('said').textContent = e.message; } times();
 }
 function list() {
   $('mine').replaceChildren(...mine().map(x => {
-    const e = make('li'), b = make('button', 'Cancel'), pay = make('button', x.paid ? 'Paid' : 'Pay'), two = make('span', null, 'two'); pay.type = b.type = 'button'; pay.disabled = !!x.paid;
+    const e = make('li'), b = make('button', 'Cancel'), pay = make('button', x.paid ? 'Paid' : 'Pay'), two = make('span', null, 'two'), to = x.holes === 18 ? 9 : 18, swap = make('button', `Make it ${to} holes`); swap.type = pay.type = b.type = 'button'; swap.hidden = !!x.paid; pay.disabled = !!x.paid;
     pay.onclick = async () => { pay.disabled = true; const r = await test({ kind: 'tee', booking: x.booking }, x.booking); $('said').textContent = told(r); if (r.state === 'worked' || /already paid/.test(r.message)) keep(mine().map(y => y.booking === x.booking ? { ...y, paid: true } : y)); list(); menu(); };
+    swap.onclick = async () => { swap.disabled = true; try { const r = await ask('holes', { id: fresh(), token: x.token, booking: x.booking, date: x.date, time: x.time, holes: to }), now = { ...x, holes: r.holes ?? to, back: r.back ?? null }; keep(mine().map(y => y.booking === x.booking ? now : y)); $('said').textContent = `Changed to ${spot(now)}. The tee sheet has it now.`; list(); times(); } catch (err) { $('said').textContent = err.message; swap.disabled = false; } };
     b.onclick = async () => { b.disabled = true; try { await ask('cancel', { id: fresh(), token: x.token, booking: x.booking }); $('said').textContent = x.paid ? 'Cancelled, and the money was given back.' : 'Cancelled.'; keep(mine().filter(y => y.booking !== x.booking)); list(); times(); menu(); } catch (err) { $('said').textContent = err.message; b.disabled = false; } };
-    two.append(pay, b); e.append(make('span', `${nice(x.date)}, ${clock(x.time)}`), two); return e;
+    two.append(pay, swap, b); e.append(make('span', spot(x)), two); return e;
   }));
 }
 

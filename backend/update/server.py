@@ -112,6 +112,17 @@ def check():
         last_check.update(at=time.time(), data=data)
         return data
 
+def lemro():
+    """LEMRO's admin can press the same button. The key is the one the website already has in backend/.env, read here and never printed."""
+    import lemro_agent
+    def look(fetch):
+        d = check() if fetch else {'pending': [], 'other': 0, 'notLive': False, 'liveKnown': True}
+        return {'current': next(iter(commits('HEAD', 1) or []), None), 'pending': d['pending'], 'other': d['other'], 'behind': bool(d['pending'] or d['other'] or d['notLive'] or not d['liveKnown'])}
+    while True:
+        pair = lemro_agent.key_from(REPO / 'backend/.env')
+        if pair: lemro_agent.listen(*pair, STATE, look, lambda: start()['run'], run_status, os.environ.get('BACKCO_LEMRO_URL') or lemro_agent.LEMRO)
+        time.sleep(60)
+
 def start():
     why = available()
     if why: raise Stop(409, why)
@@ -164,4 +175,5 @@ if __name__ == '__main__':
     sock.unlink(missing_ok=True)
     with Server(str(sock), Handler) as service:
         sock.chmod(0o660)
+        threading.Thread(target=lemro, daemon=True).start()
         service.serve_forever()

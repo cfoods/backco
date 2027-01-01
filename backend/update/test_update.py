@@ -21,7 +21,7 @@ class Update(unittest.TestCase):
         self.remote.mkdir()
         for folder in ('backend/update','deploy','frontend/update','frontend/home','frontend/admin'):
             (self.remote/folder).mkdir(parents=True)
-        for name in ('backend/update/server.py','deploy/update-site.sh','frontend/update/index.html'):
+        for name in ('backend/update/server.py','backend/update/index.html','deploy/update-site.sh','frontend/update/index.html'):
             shutil.copyfile(BASE/name, self.remote/name)
         (self.remote/'backend/server.js').write_text('console.log("hello")')
         (self.remote/'frontend/admin/index.html').write_text('admin')
@@ -87,7 +87,12 @@ printf '200' ''')
         self.assertTrue(self.api()['available'])
         self.api('/run',True,'https://unrelated.example',403)
         self.api('/run',False,status=404)
-        self.assertIn('Update Backco',run(*self.client,'-fsS',self.base+'/update'))
+        for path in ('/update', '/update/'):
+            self.assertIn('Update Backco',run(*self.client,'-fsS',self.base+path))
+        public = (self.web/'update/index.html').read_text()
+        self.assertIn('Updater unavailable', public)
+        self.assertNotIn('/api/update', public)
+        self.assertNotIn('<button', public)
         (self.remote/'frontend/home/index.html').write_text('release two')
         self.commit('site update')
         self.assertEqual(self.api('/check',True)['pending'][0]['subject'],'site update')

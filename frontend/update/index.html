@@ -4,89 +4,19 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
-<title>Update Backco</title>
+<meta http-equiv="Cache-Control" content="no-store">
+<title>Backco updater unavailable</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}
-body{margin:0;background:#0b0b0b;color:#f5f5f5;font:16px/1.5 "Avenir Next","Segoe UI","Helvetica Neue",Arial,sans-serif}
-header{padding:14px 20px;border-bottom:1px solid #2b2b2b}header a{display:inline-flex;color:#a7e8bc;text-decoration:none;font-weight:700}header img{height:26px}
-.wrap{max-width:1140px;margin:0 auto;padding:24px 20px 60px}h1{margin:0 0 6px;font-size:26px}h2{margin:0 0 12px;font-size:17px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.hero p,.muted{color:#b8b8b8}.hero p{margin:0;max-width:760px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,400px);gap:16px;align-items:start;margin-top:20px}.stack{display:grid;gap:16px}
-.card{background:#171717;border:1px solid #2e2e2e;border-radius:10px;padding:18px;min-width:0}.live b{display:block;margin-top:8px;font-size:17px;overflow-wrap:anywhere}
-.commit{font:14px ui-monospace,Menlo,Consolas,monospace;padding:2px 7px;border-radius:5px;background:#2a2a2a}
-ul{list-style:none;margin:0;padding:0}.list{max-height:420px;overflow:auto}.list li{display:grid;grid-template-columns:auto minmax(0,1fr);gap:12px;align-items:baseline;padding:9px 0;border-top:1px solid #2b2b2b}
-.btn{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #4a4a4a;background:#242424;color:#fff;font-family:inherit;font-size:15px;font-weight:600;cursor:pointer}.btn:hover:not(:disabled){background:#303030}.btn:disabled{opacity:.5;cursor:not-allowed}
-.btn.go{width:100%;min-height:56px;font-size:18px;background:#a7e8bc;border-color:#a7e8bc;color:#0b1020}.btn.go:hover:not(:disabled){background:#bdf6d1}
-:focus-visible{outline:3px solid #fff;outline-offset:2px}
-.note{margin:0 0 10px;padding:11px 13px;border-radius:8px;border:1px solid #444}.warn{border-color:#b7791f;background:#2b2008}.bad{border-color:#d64545;background:#2d1010}.good{border-color:#2f9e5b;background:#0d2616}
-.steps li{display:grid;grid-template-columns:28px 1fr;gap:10px;padding:6px 0}.ic{width:24px;height:24px;border-radius:50%;border:2px solid #555;display:grid;place-items:center;font:800 13px/1 system-ui;color:#999}
-.ok .ic{background:#3fbf73;border-color:#3fbf73;color:#04140a}.failed .ic{background:#e05252;border-color:#e05252;color:#fff}.running .ic{border-color:#a7e8bc;border-top-color:transparent;animation:s .8s linear infinite}@keyframes s{to{transform:rotate(360deg)}}.steps small{display:block;color:#b8b8b8;font-size:14px}
-table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 6px;border-top:1px solid #2b2b2b;vertical-align:top;font-size:15px}th{color:#b8b8b8;border:0;font-weight:600}
-.tag{font-weight:700}.tag.done{color:#7be0a4}.tag.failed{color:#ff9d9d}.tag.rolled_back{color:#ffd479}.tag.running{color:#bdf6d1}summary{cursor:pointer;min-height:32px}
-@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}.side{order:-1}}@media(prefers-reduced-motion:reduce){.running .ic{animation:none}}
+body{margin:0;background:#0b0b0b;color:#f5f5f5;font:16px/1.5 system-ui,sans-serif}
+main{max-width:30rem;margin:15vh auto;padding:1.5rem}h1{font-size:1.5rem}
+p{color:#ccc}a{color:#a7e8bc}
 </style>
 </head>
 <body>
-<header><a href="/admin/">Backco &nbsp; / &nbsp; Admin</a></header>
-<main class="wrap">
-<div class="hero"><h1>Update Backco</h1><p>Pull the latest changes from GitHub, back up the site, sync the pages and restart the backend. The updater checks the homepage and PROJECT X, then restores the previous version if either check fails.</p></div>
-<div id="notice"></div>
-<div class="grid">
-<div class="stack">
-<section class="card live" id="live"><h2>Server version</h2><span class="muted">Loading</span></section>
-<section class="card"><h2>Waiting on GitHub <button class="btn" id="check">Check for updates</button></h2><div id="pending" class="muted" aria-live="polite">Check to see what isn't live yet.</div></section>
-<section class="card"><h2>Past updates</h2><div id="history" class="muted">None yet.</div></section>
-</div>
-<div class="stack side">
-<section class="card"><h2>Update now</h2><button class="btn go" id="run" disabled>Update Backco</button><p class="muted" style="margin:10px 0 0">The API may pause briefly while PM2 restarts.</p><p id="status" role="alert"></p></section>
-<section class="card" id="progress" aria-live="polite" hidden></section>
-</div>
-</div>
+<main>
+<h1>Updater unavailable</h1>
+<p>If you’re setting up Backco, wait for “Setup complete” in the server terminal, then open the updater again.</p>
+<a href="/update">Try again</a>
 </main>
-<script>
-const $ = id => document.getElementById(id), API = '/api/update'
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
-const when = d => d ? new Date(d).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''
-const RESULT = { done: 'Updated', nothing: 'Nothing new', failed: 'Stopped', rolled_back: 'Put back', running: 'Running' }, MARK = { ok: '✓', failed: '✕', skipped: '–' }
-let st = null, following = false
-async function api(path, post) {
-  const r = await fetch(API + path, post ? { method: 'POST', headers: { 'X-Backco-Update': '1' } } : { cache: 'no-store' }), d = await r.json().catch(() => null)
-  if (!r.ok || !d) { const e = new Error(d?.message || 'The updater is not set up on this server yet. Run deploy/setup-update.sh there once.'); e.status = r.status; throw e }
-  return d
-}
-const say = t => { $('status').textContent = t || '' }
-const rows = l => '<ul class="list">' + l.map(c => `<li><span class="commit">${esc(c.short)}</span><span>${esc(c.subject)}<br><span class="muted">${esc(when(c.date))}</span></span></li>`).join('') + '</ul>'
-function paint() {
-  const c = st.current, busy = !!st.running || following
-  $('live').innerHTML = '<h2>Server version</h2>' + (c ? `<span class="commit">${esc(c.short)}</span> <span class="muted">${esc(when(c.date))}</span><b>${esc(c.subject)}</b>` : '<span class="muted">Not known on this server.</span>')
-  $('notice').innerHTML = st.available ? '' : `<p class="note warn" style="margin-top:14px">${esc(st.reason)}</p>`
-  $('check').disabled = !st.available; $('run').disabled = !st.available || busy; $('run').textContent = busy ? 'Updating…' : 'Update Backco'
-  if (st.runs.length) $('history').innerHTML = '<table><thead><tr><th>When</th><th>Result</th><th>Version</th></tr></thead><tbody>' + st.runs.map(r => `<tr><td>${esc(when(r.startedAt))}</td><td><span class="tag ${esc(r.state)}">${esc(RESULT[r.state] || r.state)}</span>${r.message && r.state !== 'nothing' ? `<br>${esc(r.message)}` : ''}${r.changes?.length ? `<details><summary>${r.changes.length} ${r.changes.length === 1 ? 'change' : 'changes'}</summary><ul>${r.changes.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>` : ''}</td><td>${r.from ? `<span class="commit">${esc(r.from)}</span>` : ''}${r.to ? ` to <span class="commit">${esc(r.to)}</span>` : ''}</td></tr>`).join('') + '</tbody></table>'
-}
-function progress(s, lost) {
-  const el = $('progress'); el.hidden = false
-  const end = { done: ['good', 'The site is up to date. Reload any open pages to see the changes.'], nothing: ['', 'The site is up to date.'], failed: ['bad', s.message], rolled_back: ['warn', s.message] }[s.state]
-  el.innerHTML = `<h2>${s.state === 'running' ? 'Updating' : esc(RESULT[s.state])}</h2>${lost ? '<p class="note">The updater is restarting. This page carries on by itself.</p>' : ''}<ul class="steps">` + s.steps.map(x => `<li class="${esc(x.state)}"><span class="ic">${MARK[x.state] || ''}</span><span>${esc(x.label)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span></li>`).join('') + '</ul>' + (end ? `<p class="note ${end[0]}" style="margin:12px 0 0">${esc(end[1])}</p>` : '')
-}
-async function load() { try { st = await api(''); paint(); if (st.running && !following) follow(st.running) } catch (e) { say(e.message); $('live').innerHTML = '<h2>Server version</h2><span class="muted">Not known.</span>' } }
-async function follow(run) {
-  following = true; paint(); let last = null
-  for (let lost = 0; lost < 120;) {
-    try { last = await api('/run/' + run); lost = 0; if (last.steps.length) progress(last); if (last.state !== 'running') break } catch (e) { if (e.status === 404) { say(e.message); break } lost++; if (last?.steps.length) progress(last, true) }
-    await new Promise(r => setTimeout(r, 1200))
-  }
-  following = false; $('pending').textContent = "Check to see what isn't live yet."; await load()
-}
-$('run').onclick = async () => { say(''); $('run').disabled = true; try { const r = await api('/run', true); progress({ state: 'running', steps: st.steps.map(x => ({ ...x, state: 'waiting' })) }); follow(r.run) } catch (e) { say(e.message); $('run').disabled = false } }
-$('check').onclick = async () => {
-  const b = $('check'); b.disabled = true; b.textContent = 'Checking…'
-  try {
-    const r = await api('/check', true), n = r.pending.length
-    $('pending').innerHTML = (r.serverAhead ? '<p class="note warn">The server has changes of its own that GitHub does not. The update will stop and say so.</p>' : '') + (r.notLive ? '<p class="note warn">Changes were pulled on the server but the pages were not copied. Updating puts them live.</p>' : '') + (n ? `<p>${n} website ${n === 1 ? 'change' : 'changes'} waiting, newest first.</p>` + rows(r.pending) : '') + (r.other ? `<p class="muted">${r.other} other ${r.other === 1 ? 'change' : 'changes'} outside the website.</p>` : '') + (!n && !r.other && !r.notLive && !r.serverAhead ? `<p class="note good" style="margin:0">${r.liveKnown ? 'Nothing waiting. The site has everything on GitHub.' : 'Nothing new on GitHub. The first update still copies every page once.'}</p>` : '')
-  } catch (e) { $('pending').innerHTML = `<p class="note bad" style="margin:0">${esc(e.message)}</p>` }
-  b.disabled = !st?.available; b.textContent = 'Check for updates'
-}
-load()
-</script>
 </body>
 </html>

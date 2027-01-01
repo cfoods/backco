@@ -8,7 +8,11 @@ Run this in the checkout that owns the running service. The installer expects th
 cd /root/backco && git pull --ff-only && sudo bash deploy/setup-update.sh
 ```
 
-Choose a separate password for the updater. The username is `operator`. Keep the password on the server and in your password manager. The installer uses the existing nginx site for backco.us, checks the selected web root and validates nginx before reloading. It leaves the MongoDB and LEMRO credentials alone.
+Use a unique password of at least 8 characters for `operator`. Type it twice at the terminal prompts. No characters appear while you type. If the two entries differ, setup will ask again.
+
+Wait for **Setup complete** before opening the page. The installer checks the service and verifies that the page and API both require the updater login through the local HTTPS site. If the route check fails, it restores the previous nginx configuration. The public folder contains only a setup notice. The private service serves the dashboard.
+
+If an older page shows **Route not found**, finish setup in the terminal and reopen [backco.us/update](https://backco.us/update). To restart a setup interrupted at the password prompt, run the command above again.
 
 ## Publish
 

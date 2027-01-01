@@ -141,7 +141,7 @@ class Handler(BaseHTTPRequestHandler):
     def answer(self, routes):
         try:
             path, get = self.path.split('?')[0].rstrip('/'), self.command in ('GET', 'HEAD')
-            if get and path == '/update': return self.out(200, (REPO / 'frontend/update/index.html').read_bytes(), 'text/html; charset=utf-8')
+            if get and path == '/update': return self.out(200, (REPO / 'backend/update/index.html').read_bytes(), 'text/html; charset=utf-8')
             m = re.fullmatch(r'/api/update/run/([A-Za-z0-9-]{6,60})', path)
             if get and m: return self.out(200, run_status(m[1]))
             if path not in routes: raise Stop(404, 'Not found.')

@@ -9,6 +9,7 @@ NGINX=/etc/nginx
 SNIP=$NGINX/snippets/backco-update.conf
 UNIT=/etc/systemd/system/backco-update.service
 PASS=$NGINX/backco-update.htpasswd
+MIN_PASSWORD=8
 site() { python3 "$REPO/deploy/nginx_site.py" "$NGINX" "$HOST" "$SNIP" "${1:-find}"; }
 if [[ ${1:-} == --off ]]; then
     site off >/dev/null
@@ -23,7 +24,7 @@ fi
 for tool in nginx git python3 rsync curl systemctl openssl pm2 node npm flock; do
     command -v "$tool" >/dev/null || { echo "Missing $tool on the Backco server."; exit 1; }
 done
-[[ $(stat -c %U "$REPO") == root && -f "$REPO/backend/server.js" && -f "$REPO/frontend/update/index.html" ]] ||
+[[ $(stat -c %U "$REPO") == root && -f "$REPO/backend/server.js" && -f "$REPO/backend/update/index.html" ]] ||
     { echo "Run this in the root-owned Backco checkout used by PM2."; exit 1; }
 cd "$REPO"
 [[ $(git branch --show-current) == main && $(git rev-parse --abbrev-ref '@{u}') == origin/main ]] ||
@@ -45,11 +46,22 @@ GROUP=$(id -gn "$GROUP")
 install -d -m 700 "$STATE"
 install -d -m 755 "$NGINX/snippets"
 if [[ ! -s "$PASS" || ${1:-} == --password ]]; then
-    read -rsp 'Set a new password for the Backco updater (12+ characters): ' FIRST; echo
-    read -rsp 'Repeat the updater password: ' SECOND; echo
-    [[ "${#FIRST}" -ge 12 && "$FIRST" == "$SECOND" ]] || { echo "Passwords must match and have at least 12 characters."; exit 1; }
-    printf 'operator:%s\n' "$(printf '%s\n' "$FIRST" | openssl passwd -6 -stdin)" > "$STATE/new-pass"
-    unset FIRST SECOND
+    echo "Set the operator password here. Typing is hidden. Wait for setup to finish before opening the page."
+    while true; do
+        IFS= read -rsp "New Backco updater password ($MIN_PASSWORD+ characters): " FIRST || exit 1
+        echo
+        if (( ${#FIRST} < MIN_PASSWORD )); then
+            echo "Use at least $MIN_PASSWORD characters. Try again."
+            continue
+        fi
+        IFS= read -rsp 'Repeat the updater password: ' SECOND || exit 1
+        echo
+        [[ "$FIRST" == "$SECOND" ]] && break
+        echo "The passwords did not match. Try again."
+    done
+    HASH=$(printf '%s\n' "$FIRST" | openssl passwd -6 -stdin)
+    printf 'operator:%s\n' "$HASH" > "$STATE/new-pass"
+    unset FIRST SECOND HASH
     install -m 640 -o root -g "$GROUP" "$STATE/new-pass" "$PASS"
     rm -f "$STATE/new-pass"
 fi
@@ -93,6 +105,7 @@ if [[ -f "$SNIP" ]]; then cp -a "$SNIP" "$KEEP/previous"; fi
 restore_nginx() {
     for f in "${files[@]}"; do cp -a "$KEEP/$(printf '%s' "$f" | tr / _)" "$f"; done
     if [[ -f "$KEEP/previous" ]]; then cp -a "$KEEP/previous" "$SNIP"; else rm -f "$SNIP"; fi
+    nginx -t && systemctl reload nginx
 }
 trap restore_nginx ERR
 : > "$SNIP"
@@ -116,5 +129,31 @@ done
 site add >/dev/null
 nginx -t
 systemctl reload nginx
+# A static /update/ page and the regular Express API can both respond even if
+# nginx loaded the wrong site. Check the login challenge on the actual TLS host.
+check_routes() {
+    local path headers
+    for path in /update /update/ /api/update /api/update/check /api/update/run /api/update/run/status; do
+        headers=$(curl -q --noproxy '*' -sS --max-time 3 --resolve "$HOST:443:127.0.0.1" \
+            -I "https://$HOST$path") || return 1
+        if ! grep -Eq '^HTTP/[^ ]+ 401([[:space:]]|$)' <<<"$headers" ||
+           ! grep -Eqi '^WWW-Authenticate: Basic realm="Backco updates"[[:space:]]*$' <<<"$headers"; then
+            echo "Expected the operator login at $path. Received ${headers%%$'\r'*}."
+            return 1
+        fi
+    done
+}
+echo "Checking the updater page and API through nginx..."
+for attempt in {1..10}; do
+    if problem=$(check_routes 2>&1); then break; fi
+    if (( attempt == 10 )); then
+        trap - ERR
+        echo "$problem" >&2
+        echo "Could not verify the updater. Restoring the previous nginx configuration." >&2
+        restore_nginx
+        exit 1
+    fi
+    sleep 0.5
+done
 trap - ERR
-echo "Open https://backco.us/update as operator. Select Update Backco to sync $WEB and restart backco-backend."
+echo "Setup complete. Open https://backco.us/update as operator. Select Update Backco to sync $WEB and restart backco-backend."

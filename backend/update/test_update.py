@@ -1,0 +1,126 @@
+"""Test the operator API against a disposable local Git origin. No server credentials."""
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json, os, shutil, subprocess, time, unittest, socket
+
+BASE = Path(__file__).resolve().parents[2]
+
+def run(*args, cwd=None):
+    return subprocess.check_output(args, cwd=cwd, stderr=subprocess.STDOUT, text=True).strip()
+
+class Update(unittest.TestCase):
+    def setUp(self):
+        work = TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        root = self.root = Path(work.name)
+        self.bin = root/'bin'
+        self.bin.mkdir()
+        self.remote, self.repo, self.web = root/'origin', root/'repo', root/'live'
+        self.state = root/'state'
+        self.socket = root/'service.sock'
+        self.remote.mkdir()
+        for folder in ('backend/update','deploy','frontend/update','frontend/home','frontend/admin'):
+            (self.remote/folder).mkdir(parents=True)
+        for name in ('backend/update/server.py','deploy/update-site.sh','frontend/update/index.html'):
+            shutil.copyfile(BASE/name, self.remote/name)
+        (self.remote/'backend/server.js').write_text('console.log("hello")')
+        (self.remote/'frontend/admin/index.html').write_text('admin')
+        (self.remote/'frontend/home/index.html').write_text('first')
+        run('git','init','-q','-b','main',cwd=self.remote)
+        self.commit('initial release')
+        run('git','clone','-q',str(self.remote),str(self.repo))
+        shutil.copytree(self.repo/'frontend', self.web)
+        (self.web/'local-image.jpg').write_text('owner photo')
+        (self.repo/'backend/.env').write_text('FIXTURE=only')
+        self.tool('pm2','echo "$@" >> "$BACKCO_UPDATE_DIR/pm.log"')
+        self.tool('curl','''if grep -q 'broken' "$BACKCO_WEB_DIR/home/index.html"; then exit 1; fi
+printf '200' ''')
+        self.tool('sleep','exit 0')
+        if not shutil.which('rsync'):
+            self.tool('rsync','cp -a "${@: -2:1}." "${@: -1}"')
+        env = {**os.environ, 'PATH': str(self.bin)+':'+os.environ['PATH'],
+               'BACKCO_REPO_DIR':str(self.repo),'BACKCO_WEB_DIR':str(self.web),
+               'BACKCO_UPDATE_DIR':str(self.state),'BACKCO_UPDATE_SOCKET':str(self.socket)}
+        try:
+            with socket.socket(socket.AF_UNIX): pass
+            self.client=['curl','--noproxy','*','--unix-socket',str(self.socket)]
+            self.base='http://localhost'
+            server=subprocess.Popen(['python3','-B',self.repo/'backend/update/server.py'],env=env)
+        except PermissionError:
+            # Some CI environments only allow loopback TCP. Use the same request
+            # handler in this test process's child, without changing the deployed listener.
+            command = ('from server import Handler, STATE, os, Path; from http.server import ThreadingHTTPServer; '
+                       'STATE.mkdir(); s=ThreadingHTTPServer(("127.0.0.1",0), Handler); '
+                       'Path(os.environ["BACKCO_UPDATE_SOCKET"]).write_text(str(s.server_port)); s.serve_forever()')
+            server=subprocess.Popen(['python3','-B','-c',command],env=env,cwd=self.repo/'backend/update')
+            self.client=['curl','--noproxy','*']
+            self.base=''
+        self.addCleanup(server.wait,5)
+        self.addCleanup(server.terminate)
+        for _ in range(100):
+            if self.socket.exists():break
+            time.sleep(.03)
+        self.assertTrue(self.socket.exists())
+        if not self.base:self.base='http://127.0.0.1:'+self.socket.read_text()
+    def tool(self,name,body):
+        file = self.bin/name
+        file.write_text('#!/usr/bin/env bash\nset -eu\n'+body+'\n')
+        file.chmod(0o700)
+    def commit(self,message):
+        run('git','add','.',cwd=self.remote)
+        run('git','-c','user.name=Fixture','-c','user.email=dev@example.invalid','commit','-qm',message,cwd=self.remote)
+    def api(self,path='',post=False,origin='https://backco.us',status=200):
+        args=self.client+['-sS','--max-time','10','-w','%{http_code}']
+        if post:args += ['-X','POST','-H','X-Backco-Update: 1','-H','Origin: '+origin]
+        result=run(*args,self.base+'/api/update'+path)
+        self.assertEqual(int(result[-3:]),status,result[:180])
+        return json.loads(result[:-3])
+    def deploy(self,state):
+        tag=self.api('/run',True)['run']
+        for _ in range(240):
+            done=self.api('/run/'+tag)
+            if done['state']!='running':break
+            time.sleep(.05)
+        self.assertEqual(done['state'],state,(done,(self.state/(tag+'.log')).read_text()[-300:]))
+        return done
+    def test_rollout_and_recovery(self):
+        self.assertTrue(self.api()['available'])
+        self.api('/run',True,'https://unrelated.example',403)
+        self.api('/run',False,status=404)
+        self.assertIn('Update Backco',run(*self.client,'-fsS',self.base+'/update'))
+        (self.remote/'frontend/home/index.html').write_text('release two')
+        self.commit('site update')
+        self.assertEqual(self.api('/check',True)['pending'][0]['subject'],'site update')
+        result=self.deploy('done')
+        self.assertEqual((self.web/'home/index.html').read_text(),'release two')
+        self.assertIn('restart backco-backend --update-env',(self.state/'pm.log').read_text())
+        ok = run('git','rev-parse','HEAD',cwd=self.repo)
+        (self.remote/'frontend/home/index.html').write_text('broken release')
+        (self.remote/'frontend/new.js').write_text('new')
+        self.commit('bad deployment')
+        self.deploy('rolled_back')
+        self.assertEqual((self.web/'home/index.html').read_text(),'release two')
+        self.assertFalse((self.web/'new.js').exists())
+        self.assertEqual((self.web/'local-image.jpg').read_text(),'owner photo')
+        self.assertEqual((self.repo/'backend/.env').read_text(),'FIXTURE=only')
+        self.assertEqual(run('git','rev-parse','HEAD',cwd=self.repo),ok)
+        (self.remote/'backend/server.js').write_text('bad syntax !!!')
+        self.commit('bad JavaScript')
+        self.deploy('failed')
+        self.assertEqual(run('git','rev-parse','HEAD',cwd=self.repo),ok)
+        (self.repo/'backend/server.js').write_text('local edit')
+        self.deploy('failed')
+        self.assertEqual((self.repo/'backend/server.js').read_text(),'local edit')
+    def test_nginx_matching(self):
+        d=self.root/'sites-enabled'
+        d.mkdir()
+        f=d/'two'
+        source='server { server_name backco.us; root /var/www/backco; location /demo { proxy_pass http://localhost:3000; } }\nserver { server_name unrelated.example; root /var/www/other; }'
+        f.write_text(source)
+        prefix=['python3',str(BASE/'deploy/nginx_site.py'),str(self.root),'backco.us','/etc/nginx/snippets/backco-update.conf']
+        for _ in range(2): self.assertTrue(run(*prefix,'add').endswith('/var/www/backco'))
+        self.assertEqual(f.read_text().count('include '),1)
+        run(*prefix,'off')
+        self.assertEqual(f.read_text(),source)
+
+if __name__ == '__main__': unittest.main()

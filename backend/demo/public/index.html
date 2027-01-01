@@ -9,15 +9,24 @@
 <p id="bad" role="alert" hidden></p>
 <div id="notices"></div>
 <main hidden>
-  <section aria-labelledby="h-prices"><h2 id="h-prices">Prices</h2><p class="quiet" id="hours"></p><ul id="prices"></ul></section>
-  <section aria-labelledby="h-book"><h2 id="h-book">Book a test tee time</h2>
+  <section class="wide" aria-labelledby="h-all"><div class="top"><div><h2 id="h-all">Test everything</h2><p class="quiet">Every kind of sale the golf program makes, one after another. No card and no real money.</p></div><button id="all" class="main">Test everything</button></div>
+    <p id="allsaid" role="status"></p><ul id="tests"></ul></section>
+  <section aria-labelledby="h-ring"><h2 id="h-ring">Bar or shop sale</h2>
+    <div class="row"><label>Where<select id="station"><option value="bar">Bar</option><option value="shop">Pro shop</option></select></label><label>How they pay<select id="pay"></select></label><label id="tiprow">Tip<select id="tip"><option value="0">No tip</option><option value="200">$2</option><option value="500">$5</option><option value="1000">$10</option></select></label></div>
+    <div id="goods" aria-label="What they buy"></div>
+    <button id="ring" class="main">Make the sale</button><p id="ringsaid" role="status"></p></section>
+  <section aria-labelledby="h-sim"><h2 id="h-sim">Simulator or lesson</h2>
+    <div class="row"><label>What<select id="bay"></select></label><label>Day<select id="simday"></select></label></div>
+    <div class="row"><label>Time<select id="simtime"></select></label><label id="hoursrow">Hours<select id="simhours"><option>1</option><option>2</option><option>3</option></select></label></div>
+    <button id="simbook" class="main">Book it and pay</button><p id="simsaid" role="status"></p></section>
+  <section aria-labelledby="h-book"><h2 id="h-book">Tee time</h2>
     <div class="row"><label>Day<input type="date" id="date"></label><label>Holes<select id="holes"><option value="9">9</option><option value="18">18</option></select></label><label>Players<select id="players"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>
     <label>Name<input id="who" value="Website Test" maxlength="30" autocomplete="off"></label>
     <div id="times" aria-label="Open times"></div><p id="said" role="status"></p>
     <ul id="mine"></ul></section>
-  <section aria-labelledby="h-sale"><h2 id="h-sale">Make a test sale</h2><p class="quiet">No card and no real money. It shows up on the Project X page in both programs.</p>
-    <div class="row"><label>What they bought<select id="what"></select></label><label>Amount<input id="amount" inputmode="decimal" value="100.00"></label></div>
-    <button id="sell" class="main">Make a test sale</button><p id="sold" role="status"></p></section>
+  <section aria-labelledby="h-prices"><h2 id="h-prices">Prices</h2><p class="quiet" id="hours"></p><ul id="prices"></ul></section>
+  <section class="wide" aria-labelledby="h-sold"><h2 id="h-sold">What was sold</h2><p class="quiet">The same receipts are in the golf program, under Receipts.</p><dl id="today"></dl><p id="soldsaid" role="status"></p>
+    <table id="sold" hidden><thead><tr><th>Receipt</th><th>What</th><th>Paid with</th><th class="r">Total</th><th></th></tr></thead><tbody></tbody></table></section>
 </main>
 <footer>This is a test page. Nothing here is a real booking or a real sale.</footer>
 </body>

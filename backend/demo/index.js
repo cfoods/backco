@@ -14,7 +14,10 @@ function settings(given) {
 class No extends Error { constructor(status, message) { super(message); this.status = status; } }
 /** A made-up number each time. One number can only hold six tee times at once, which is right for golfers and wrong for testing. */
 const phone = t => '55555501' + String([...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 100, 0)).padStart(2, '0');
-const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
+const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b, word = v => typeof v === 'string' && v.length > 0 && v.length <= 60;
+const KINDS = new Set(['tee', 'sim', 'lesson', 'fitting', 'bar', 'shop', 'gift', 'pass', 'event', 'league', 'rental', 'storage', 'account', 'order', 'refund']), PAYS = new Set(['card', 'cash', 'open', 'split', 'gift', 'decline']);
+/** What the page may send along with a test. Anything else is dropped here. */
+const FIELDS = { items: v => Array.isArray(v) && v.length > 0 && v.length <= 20 && v.every(i => i && word(i.sku) && whole(i.qty, 1, 24)), pay: v => PAYS.has(v), tip: v => whole(v, 0, 10000), date: v => DAY.test(v), from: v => whole(v, 0, 1439), hours: v => whole(v, 1, 4), players: v => whole(v, 1, 6), cents: v => whole(v, 500, 100000), teacher: word, pass: word, event: word, rental: word, booking: word, no: word };
 
 function router({ upstream = LEMRO, origin = HOST, config } = {}) {
   const r = express.Router(); let last = null;
@@ -54,9 +57,16 @@ function router({ upstream = LEMRO, origin = HOST, config } = {}) {
     return act(b.id, b.token, 'booking.create', { date: b.date, first: b.time, holes: b.holes === 18 ? 18 : 9, phone: phone(b.token), players: Array.from({ length: n }, (_, i) => ({ name: i ? `${name} guest ${i}`.slice(0, 40) : name, ride: 'walk' })) });
   }));
   r.post('/api/cancel', ours, from(async b => { owned(b); await testing(); if (typeof b.booking !== 'string' || b.booking.length > 40) throw new No(400, 'Pick a booking.'); return act(b.id, b.token, 'booking.cancel', { id: b.booking }); }));
-  r.post('/api/sale', ours, from(async b => {
-    if (!OWNER.test(b.id || '') || !whole(b.cents, 100, 100000)) throw new No(400, 'Put in an amount from $1 to $1,000.');
-    await testing(); await lemro('POST', '/api/v1/sales', { id: b.id, amount_cents: b.cents, channel: 'online', test: true }); return { ok: true, cents: b.cents };
+  // Everything else the course sells. The course's own rules ring it up, so it's in the golf program like any other sale.
+  const trial = async body => { try { return await lemro('POST', '/api/v1/test', body); } catch (e) { throw e.status === 404 ? new No(409, 'LEMRO needs its update first. Press Update the site in the LEMRO admin.') : e; } };
+  r.post('/api/menu', ours, from(async () => { await testing(); return (await trial({ op: 'menu' })).menu; }));
+  r.post('/api/test', ours, from(async b => {
+    if (!OWNER.test(b.id || '') || !KINDS.has(b.kind)) throw new No(400, 'Pick something to test.');
+    const payload = { kind: b.kind };
+    for (const [k, good] of Object.entries(FIELDS)) if (b[k] != null && b[k] !== '') { if (!good(b[k])) throw new No(400, 'Something on the page isn’t filled in right.'); payload[k] = b[k]; }
+    if (payload.items) payload.items = payload.items.map(i => ({ sku: i.sku, qty: i.qty }));
+    await testing(); const { out } = await trial({ op: 'run', id: b.id, payload });
+    return out.ok ? { state: 'worked', page: out.result.page, notes: out.result.notes, sold: out.result.sold } : { state: out.code === 'setup' ? 'needs' : 'failed', message: out.message || 'That didn’t go through.' };
   }));
   r.use((_req, res) => res.status(404).json({ message: 'Not found.' }));
   r.use((err, _req, res, _next) => res.status(err.status === 413 ? 413 : 400).json({ message: 'That didn’t come through right.' }));

@@ -253,7 +253,7 @@ async function perform(action='read',payload={},launch){
     if(!report||auth){
       const start=err.status===401&&!launch&&!report;
       gate(start?'Open from LEMRO Admin':'Connection interrupted',start?
-        'Go to Demos, choose PROJECT X or another website, and select Open API demo.':err.message,!auth);
+        'Go to Demos, choose PROJECT X or another website, and select Advanced API tests.':err.message,!auth);
     }else{
       by('detail').close();by('dashboard').hidden=true;
       message(err.message+' Run all checks to reload the latest records.',true);
@@ -406,7 +406,7 @@ function start(){
   if(launch){history.replaceState(null,'',location.pathname);sessionStorage.removeItem('lemro-target');}
   target=launch?hash.get('target'):sessionStorage.getItem('lemro-target');
   if(!/^(?:sample-)?(?:demo|site)-[a-f0-9]{12}$/.test(target||''))return gate('Open from LEMRO Admin',
-    'In Demos, choose PROJECT X or another website and select Open API demo.',false);
+    'In Demos, choose PROJECT X or another website and select Advanced API tests.',false);
   perform('read',{},launch);
 }
 start();

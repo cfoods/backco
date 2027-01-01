@@ -17,7 +17,7 @@ function configuredKey(target) {
     if(typeof key!=='string'||!key.trim())throw Error();
     return key.trim();
   }
-  if(process.env.LEMRO_WEBSITE_TARGET===target){
+  if(process.env.LEMRO_WEBSITE_TARGET?.trim()===target){
     const key=process.env.LEMRO_WEBSITE_KEY?.trim();
     if(!key)throw Error();
     return key;
@@ -38,7 +38,9 @@ function router({upstream=service,origin=host,keys}={}){
     });
     next();
   });
-  r.get('/',(_req,res)=>res.sendFile(path.join(__dirname,'public/index.html')));
+  require('./preview')(r,{origin,upstream,keys:test?(keys||{}):undefined,configuredKey});
+  r.get('/',(_req,res)=>res.sendFile(path.join(__dirname,'public/demo.html')));
+  r.get('/tools',(_req,res)=>res.sendFile(path.join(__dirname,'public/index.html')));
   r.use('/assets',express.static(path.join(__dirname,'public'),{index:false,redirect:false}));
   r.post('/api/:target/:verb',express.json({limit:'32kb'}),async(req,res)=>{
     const t=performance.now(), {target,verb}=req.params, opening=verb==='open';

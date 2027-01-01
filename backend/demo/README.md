@@ -1,13 +1,23 @@
-# Website API demo
+# Backco website demo
 
-Mount this router at `/demo`. The server also redirects the old site-specific bookmarks. The existing home, business APIs and admin keep their routes.
+Deploy [LEMRO](https://lemro.us/update) first, then [Backco](https://backco.us/update). Both the page and its handlers live in the Backco backend. Keep the existing Nginx rules forwarding `/demo` and `/demo/*` to the same Express service on port 3000, preserving the full path. Use Node 20 or newer.
 
-Deploy the LEMRO service update first, then restart Backco's Express server with Node 20 or newer. The HTTPS proxy must preserve `/demo` and all paths below it. Browser requests use the canonical origin `https://backco.us`. Server requests go only to `https://lemro.us`.
+## Connect a website
 
-Open **LEMRO Admin → Demos → Website & API demo**. Choose PROJECT X or another saved demo or website. Select **Open API demo**. The browser receives a single-use handoff and a short-lived HttpOnly cookie limited to that target. A direct visit displays instructions. Different sites can be tested in parallel tabs.
+In [Golf courses](https://lemro.us/admin/#/courses), open the course’s **Website access**. Pair its website target (`site-` followed by the website ID) and its key in the Backco backend environment as `LEMRO_WEBSITE_TARGET` and `LEMRO_WEBSITE_KEY`. Use a regular course and website, even for PROJECT X. No Stripe settings are needed. Keep keys out of source control, the browser and screenshots.
 
-No credentials are required on Backco for delegated checks. For installed-key checks, set the server secret `LEMRO_DEMO_KEYS` to a JSON object mapping individual target IDs to their assigned website or demo keys. Each identifier is shown in Website key details. For a single installation, `LEMRO_WEBSITE_TARGET` and `LEMRO_WEBSITE_KEY` can be paired. A key without an explicit target is ignored. Restart the process after a change and launch a new session.
+The existing `LEMRO_DEMO_KEYS` JSON map is also supported. A matching entry takes precedence over the single key. With only one regular website in the map, that site is selected by default. With multiple sites, specify the target. Restart the backend after an environment change with `pm2 restart backco-backend --update-env`.
 
-Only the session exchange receives an installed key. The gateway uses the scoped test session for sales. Keep credentials out of browser code, logs and source control. No payment provider secrets are required on this server.
+## Test the connection
 
-Run `node --test test/demo.test.js` from the backend directory for local tests. The upstream in the tests is a loopback fixture.
+1. Open [backco.us/demo](https://backco.us/demo) directly. Check **Website key verified** and the site name. Only the installed website key can make this check pass. If the site needs a course link, confirm the course in **LEMRO Admin → Money**.
+2. In the installed **Golf app → Website and app**, sign in as a manager or head pro. Change the public message and save. The site refreshes in a few seconds.
+3. Send a test sale from any browser. Compare the receipt in Golf and [LEMRO Admin → Money](https://lemro.us/admin/#/money). Refund the most recent sale from that tab, or use **Reset test sales** in Golf to clear the shared demo totals and keep the message.
+
+The public page only uses `/demo/preview`, which talks to `/api/v1/website-demo` on LEMRO. No login, payment details, real orders or bank activity. Anyone can view the public message and aggregate simulated totals. The private receipt token stays in that browser tab. Do not put customer data or secrets in the message.
+
+## Advanced checks
+
+Select **Advanced API tests** in LEMRO Admin for the private diagnostics at `/demo/tools`. These use a separate single-use handoff, 30-minute session and independent practice records. Both the public page and the private tools leave Backco’s home and business routes alone.
+
+From the backend directory run `node --test test/demo.test.js` to check both paths against loopback fixtures.

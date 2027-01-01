@@ -17,8 +17,9 @@ const settingsRoutes = require('./routes/settings');
 const app  = express();
 const PORT = process.env.PORT || 3000;
 
-// The isolated Livingston router owns only this prefix.
-app.use('/livingston', require('./livingston')());
+// The API demo owns its own prefix. Old bookmarks open the site-neutral launcher.
+app.get(['/livingston', '/livingston/demo'], (_req,res) => res.redirect(302,'/demo'));
+app.use('/demo', require('./demo')());
 
 app.use(cors({
   origin: process.env.NODE_ENV === 'production' ? 'https://backco.us' : 'http://localhost:3000',

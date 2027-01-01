@@ -4,20 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#123e34">
-<title>Website diagnostics · Livingston Golf Course</title>
-<link rel="stylesheet" href="/livingston/assets/site.css">
-<script defer src="/livingston/assets/site.js"></script>
+<title>Website &amp; API demo · LEMRO</title>
+<link rel="stylesheet" href="/demo/assets/site.css">
+<script defer src="/demo/assets/site.js"></script>
 </head>
 <body>
 <a href="#main" class="skip">Skip to checks</a>
 <header><div class="frame bar">
   <div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#dff5b7"/><path d="M18 6v24m0-23 14 5-14 6" fill="#143e32" stroke="#143e32" stroke-width="1.7"/><path d="M14 24c-9 1-10 7 5 8s19-6 6-8" stroke="#143e32" stroke-width="1.6" fill="none"/></svg>LEMRO</div>
-  <span class="bar-label">Course websites</span>
+  <span class="bar-label">Website &amp; API demo</span>
   <div class="right"><span class="mode">Test environment</span><button id="leave" hidden>End session</button></div>
 </div></header>
 <main id="main" class="frame">
-  <div class="title"><div><div class="eyebrow" id="course">Livingston Golf Course</div><h1>Website diagnostics</h1></div>
-    <button class="primary" id="run" hidden>Run all checks</button>
+  <div class="title"><div><div class="eyebrow" id="course">Website &amp; API demo</div><h1 id="site-title">PROJECT X</h1></div>
+    <div class="buttons" hidden id="buttons"><a class="outline" href="https://lemro.us/admin/#/demos" rel="noreferrer" target="_blank">Switch site</a><button class="outline" id="run" hidden>Run all checks</button><button class="primary" id="test-sale">Test a sale</button></div>
   </div>
   <div id="flash" role="status" hidden></div>
   <section class="gateway" id="gate">
@@ -41,17 +41,18 @@
         <path d="M0 298Q101 341 370 370H0m650-84q-39 44-218 84h218" fill="#103f34"/>
       </svg>
     </div>
-    <div class="gate-text"><div class="eyebrow">Backco · Livingston</div><h2 id="welcome">Connecting to LEMRO…</h2>
+    <div class="gate-text"><div class="eyebrow">Backco · Test environment</div><h2 id="welcome">Connecting to LEMRO…</h2>
       <p id="intro">Checking for an active diagnostics session.</p>
-      <a href="https://lemro.us/admin/#/web" class="primary" id="login" hidden>Open LEMRO Admin</a>
+      <a href="https://lemro.us/admin/#/demos" class="primary" id="login" hidden>Open LEMRO Admin</a>
       <button id="retry" hidden>Try again</button>
-      <p class="fine">Private, 30-minute sessions. Practice bookings and orders stay separate from the course’s records.</p>
+      <p class="fine">Private, 30-minute sessions. Practice bookings and orders stay separate from the site’s records.</p>
     </div>
   </section>
   <section id="dashboard" hidden>
     <div class="stats" id="stats"></div>
     <div class="switch"><nav aria-label="Diagnostic views">
       <button data-tab="connections" aria-pressed="true">Connections</button>
+      <button data-tab="api" aria-pressed="false">API tests</button>
       <button data-tab="practice" aria-pressed="false">Practice desk</button>
       <button data-tab="history" aria-pressed="false">Activity</button>
     </nav><span id="synced"></span></div>
@@ -62,9 +63,47 @@
       <div class="table"><div class="head line"><span>Connection</span><span>Status</span><span>Response</span><span>Read time</span><span>Action</span></div><div id="list"></div></div>
       <p class="caption">Read time measures each check inside LEMRO. Open a row to see the data returned and compare changes.</p>
     </div>
+    <div id="api" hidden>
+      <div class="api-grid">
+        <section class="panel">
+          <div class="eyebrow">Request</div>
+          <h3>Test a connection</h3>
+          <label class="field">API<select id="endpoint"></select></label>
+          <div class="path" id="path"></div>
+          <div id="sale-fields" hidden>
+            <div class="split">
+              <label class="field">Amount ($)<input type="number" id="amount" step="0.01" value="25.00"></label>
+              <label class="field">Channel<select id="channel"><option value="online">Online</option><option value="in_person">In person</option></select></label>
+            </div>
+            <label class="field">Sale ID<input id="sale-id" maxlength="80" autocomplete="off"></label>
+            <p class="sub">A sale ID counts once. Send it again to check for duplicates. For a refund, enter a negative amount with a new ID.</p>
+            <details><summary>Request body</summary><pre id="request-body"></pre></details>
+          </div>
+          <div id="expect">
+            <div class="split">
+              <label class="field">Response field<input id="field" placeholder="site" autocomplete="off"></label>
+              <label class="field">Expected value<input id="expected" autocomplete="off"></label>
+            </div>
+            <p class="sub">Use dots for nested fields. For example, <code>data.golf.nine</code> holds the price of nine holes in cents.</p>
+          </div>
+          <div class="actionrow"><button class="primary" id="send">Send request</button><button class="soft" id="new-id" hidden>New sale ID</button></div>
+        </section>
+        <section class="panel reply">
+          <div class="eyebrow">Response</div>
+          <h3 id="api-heading">Ready to send</h3>
+          <div id="result" role="status"></div>
+          <p id="result-note" class="sub">Send a request to compare the returned value with what you expect. The website key stays on the server.</p>
+          <pre id="response" hidden></pre>
+        </section>
+      </div>
+      <section class="panel ledger">
+        <div class="eyebrow">Separate from real sales</div><h3>Test ledger</h3>
+        <div id="totals"></div><div id="entries"></div>
+      </section>
+    </div>
     <div id="practice" hidden></div><div id="history" hidden></div>
   </section>
-  <footer>Livingston Golf Course <span>backco.us/livingston/demo</span></footer>
+  <footer>LEMRO · API demo <span>backco.us/demo</span></footer>
 </main>
 <dialog id="detail" aria-labelledby="detail-title">
   <div class="dialoghead"><h2 id="detail-title"></h2><button id="close" aria-label="Close">×</button></div>

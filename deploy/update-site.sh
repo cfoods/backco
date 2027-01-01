@@ -165,4 +165,4 @@ mv "$STATE/live-commit.tmp" "$STATE/live-commit"
 trap - ERR HUP INT TERM
 ev run "done" "$NEW"
 # Only the operator service itself may need a reload. PM2 has already restarted.
-if ! g diff --quiet "$LIVE" "$NEW" -- backend/update/server.py; then systemctl --no-block restart backco-update.service; fi
+if ! g diff --quiet "$LIVE" "$NEW" -- backend/update/server.py backend/update/lemro_agent.py; then systemctl --no-block restart backco-update.service; fi

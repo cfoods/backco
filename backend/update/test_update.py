@@ -1,7 +1,8 @@
 """Test the operator API against a disposable local Git origin. No server credentials."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import json, os, shutil, subprocess, time, unittest, socket
+import json, os, shutil, subprocess, threading, time, unittest, socket
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 BASE = Path(__file__).resolve().parents[2]
 
@@ -9,6 +10,7 @@ def run(*args, cwd=None):
     return subprocess.check_output(args, cwd=cwd, stderr=subprocess.STDOUT, text=True).strip()
 
 class Update(unittest.TestCase):
+    ENV, LEMRO = 'FIXTURE=only', 'http://127.0.0.1:9'
     def setUp(self):
         work = TemporaryDirectory()
         self.addCleanup(work.cleanup)
@@ -21,7 +23,7 @@ class Update(unittest.TestCase):
         self.remote.mkdir()
         for folder in ('backend/update','deploy','frontend/update','frontend/home','frontend/admin'):
             (self.remote/folder).mkdir(parents=True)
-        for name in ('backend/update/server.py','backend/update/index.html','deploy/update-site.sh','frontend/update/index.html'):
+        for name in ('backend/update/server.py','backend/update/lemro_agent.py','backend/update/index.html','deploy/update-site.sh','frontend/update/index.html'):
             shutil.copyfile(BASE/name, self.remote/name)
         (self.remote/'backend/server.js').write_text('console.log("hello")')
         (self.remote/'frontend/admin/index.html').write_text('admin')
@@ -31,7 +33,7 @@ class Update(unittest.TestCase):
         run('git','clone','-q',str(self.remote),str(self.repo))
         shutil.copytree(self.repo/'frontend', self.web)
         (self.web/'local-image.jpg').write_text('owner photo')
-        (self.repo/'backend/.env').write_text('FIXTURE=only')
+        (self.repo/'backend/.env').write_text(self.ENV)
         self.tool('pm2','echo "$@" >> "$BACKCO_UPDATE_DIR/pm.log"')
         self.tool('curl','''if grep -q 'broken' "$BACKCO_WEB_DIR/home/index.html"; then exit 1; fi
 printf '200' ''')
@@ -40,7 +42,7 @@ printf '200' ''')
             self.tool('rsync','cp -a "${@: -2:1}." "${@: -1}"')
         env = {**os.environ, 'PATH': str(self.bin)+':'+os.environ['PATH'],
                'BACKCO_REPO_DIR':str(self.repo),'BACKCO_WEB_DIR':str(self.web),
-               'BACKCO_UPDATE_DIR':str(self.state),'BACKCO_UPDATE_SOCKET':str(self.socket)}
+               'BACKCO_LEMRO_URL':self.LEMRO,'no_proxy':'127.0.0.1','BACKCO_UPDATE_DIR':str(self.state),'BACKCO_UPDATE_SOCKET':str(self.socket)}
         try:
             with socket.socket(socket.AF_UNIX): pass
             self.client=['curl','--noproxy','*','--unix-socket',str(self.socket)]
@@ -146,5 +148,33 @@ printf '200' ''')
         self.assertEqual(f.read_text().count('include '),1)
         run(*prefix,'off')
         self.assertEqual(f.read_text(),source)
+
+class FromLemro(Update):
+    """The same button, pressed in LEMRO's admin: this server asks a stand-in LEMRO for work and says how it went."""
+    ENV = 'FIXTURE=only\nLEMRO_WEBSITE_TARGET=site-0123456789ab\nLEMRO_WEBSITE_KEY="lemro_fixture_key"'
+    test_rollout_and_recovery = test_staged_package_edit_is_preserved = test_missing_invoice_dependency_stops_before_publish = test_nginx_matching = None
+    def setUp(self):
+        self.jobs, self.told, test = [], [], self
+        class Lemro(BaseHTTPRequestHandler):
+            def reply(self, d): b = json.dumps(d).encode(); self.send_response(200); self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b)
+            def do_GET(self): test.asked = (self.path, self.headers['Authorization'], self.headers['X-Lemro-Target']); time.sleep(.1); self.reply({'job': test.jobs.pop(0) if test.jobs else None})
+            def do_POST(self): test.told.append(json.loads(self.rfile.read(int(self.headers['Content-Length'])))); self.reply({'ok': True})
+            def log_message(self, *a): pass
+        s = ThreadingHTTPServer(('127.0.0.1', 0), Lemro); threading.Thread(target=s.serve_forever, daemon=True).start()
+        self.addCleanup(s.server_close); self.addCleanup(s.shutdown); self.LEMRO = f'http://127.0.0.1:{s.server_port}'; super().setUp()
+    def until(self, job, states):
+        for _ in range(300):
+            d = next((x for x in self.told if x.get('job') == job and x['state'] in states), None)
+            if d: return d
+            time.sleep(.05)
+        self.fail(str(self.told)[-600:])
+    def test_pressed_in_the_lemro_admin(self):
+        (self.remote/'frontend/home/index.html').write_text('release two'); self.commit('New photo')
+        self.jobs.append({'id': 'a', 'kind': 'check'}); self.assertEqual([x['subject'] for x in self.until('a', ['done'])['pending']], ['New photo'])
+        self.assertEqual(self.asked, ('/api/v1/update', 'Bearer lemro_fixture_key', 'site-0123456789ab')); self.assertEqual((self.web/'home/index.html').read_text(), 'first')
+        self.jobs.append({'id': 'b', 'kind': 'run'}); done = self.until('b', ['done', 'failed', 'rolled_back']); self.assertEqual((done['state'], done['changes']), ('done', ['New photo']), done)
+        self.assertEqual((self.web/'home/index.html').read_text(), 'release two'); self.assertTrue(all(s['label'] for s in done['steps']))
+        (self.remote/'frontend/home/index.html').write_text('broken release'); self.commit('bad'); self.jobs.append({'id': 'c', 'kind': 'run'})
+        self.assertEqual(self.until('c', ['done', 'failed', 'rolled_back'])['state'], 'rolled_back'); self.assertEqual((self.web/'home/index.html').read_text(), 'release two'); self.assertNotIn('lemro_fixture_key', json.dumps(self.told))
 
 if __name__ == '__main__': unittest.main()

@@ -1,116 +1,65 @@
-// Fixed upstream, fixed methods, per-target sessions. Never forward browser-supplied
-// authorization, arbitrary URLs or a production key to the sales endpoint.
-const express=require('express');
-const path=require('node:path');
-const {performance}=require('node:perf_hooks');
-const root='/demo', host='https://backco.us', service='https://lemro.us';
-const targetId=/^(?:sample-)?(?:demo|site)-[a-f0-9]{12}$/;
-const credential=/^[A-Za-z0-9_-]{30,120}$/;
-const actions=new Set(['read','tee','cancel','lesson','simulator','credit','stripe','sale','event','email','reset','close']);
+'use strict';
+// The test course's website. The browser talks to this, and only this talks to LEMRO, so the key never leaves the server.
+// Any course works here: what it shows and where it books is whatever the key belongs to.
+const express = require('express');
+const path = require('node:path');
 
-function configuredKey(target) {
-  // A bad configuration must never take down Backco's unrelated routes.
-  const keys=JSON.parse(process.env.LEMRO_DEMO_KEYS||'{}');
-  if(!keys||typeof keys!=='object'||Array.isArray(keys))throw Error();
-  if(Object.hasOwn(keys,target)){
-    const key=keys[target];
-    if(typeof key!=='string'||!key.trim())throw Error();
-    return key.trim();
-  }
-  if(process.env.LEMRO_WEBSITE_TARGET?.trim()===target){
-    const key=process.env.LEMRO_WEBSITE_KEY?.trim();
-    if(!key)throw Error();
-    return key;
-  }
-  return '';
+const HOST = 'https://backco.us', LEMRO = 'https://lemro.us', DAY = /^\d{4}-\d{2}-\d{2}$/, OWNER = /^[A-Za-z0-9_-]{32,64}$/;
+
+/** The key and the website it belongs to, from the server's .env. Read each time, and never sent to the browser. */
+function settings(given) {
+  const target = (given ? given.target : process.env.LEMRO_WEBSITE_TARGET || '').trim(), key = (given ? given.key : process.env.LEMRO_WEBSITE_KEY || '').trim();
+  return /^site-[0-9a-f]{12}$/.test(target) && /^lemro_[A-Za-z0-9_-]+$/.test(key) ? { target, key } : null;
 }
+class No extends Error { constructor(status, message) { super(message); this.status = status; } }
+/** A made-up number each time. One number can only hold six tee times at once, which is right for golfers and wrong for testing. */
+const phone = t => '55555501' + String([...t].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 100, 0)).padStart(2, '0');
+const whole = (v, a, b) => Number.isInteger(v) && v >= a && v <= b;
 
-function router({upstream=service,origin=host,keys}={}){
-  const r=express.Router(),secure=origin.startsWith('https:');
-  const test=origin!==host||upstream!==service;
-  if(test&&(![origin,upstream].every(s=>/^http:\/\/127\.0\.0\.1:\d+$/.test(s))||
-    !Object.values(keys||{}).every(k=>k.startsWith('lemro_fixture_'))))throw Error('Use loopback and fixture keys.');
-  r.use((_req,res,next)=>{
-    res.set({
-      'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer',
-      'X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY',
-      'Content-Security-Policy':"default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
-    });
-    next();
-  });
-  require('./preview')(r,{origin,upstream,keys:test?(keys||{}):undefined,configuredKey});
-  r.get('/',(_req,res)=>res.sendFile(path.join(__dirname,'public/demo.html')));
-  r.get('/tools',(_req,res)=>res.sendFile(path.join(__dirname,'public/index.html')));
-  r.use('/assets',express.static(path.join(__dirname,'public'),{index:false,redirect:false}));
-  r.post('/api/:target/:verb',express.json({limit:'32kb'}),async(req,res)=>{
-    const t=performance.now(), {target,verb}=req.params, opening=verb==='open';
-    const fail=(n,message)=>res.status(n).json({message});
-    if(req.headers.origin!==origin||req.headers['x-course-check']!=='1'||!req.is('application/json'))
-      return fail(403,'Open the dashboard on its own website.');
-    if(!targetId.test(target)||!['open','check','run'].includes(verb))return fail(404,'Choose a demo or website in LEMRO.');
-    const name=(secure?'__Secure-':'')+'lemro_test_'+target;
-    const opts={httpOnly:true,secure,sameSite:'strict',path:root+'/api/'+target};
-    const data=req.body||{};
-    const auth=opening?data.code:(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(name+'='))?.slice(name.length+1);
-    if(typeof auth!=='string'||!credential.test(auth))return fail(401,'Open the API demo from LEMRO Admin.');
-    const headers={'Content-Type':'application/json','X-Lemro-Diagnostics':auth,'X-Lemro-Target':target};
-    let method='POST',endpoint='/api/v1/diagnostics',body={};
-    if(opening){
-      endpoint+='/session';
-      try{
-        const key=test?keys?.[target]:configuredKey(target);
-        if(key)headers.Authorization='Bearer '+key;
-      }catch{return fail(503,'Check the demo key settings on the Backco server.');}
-    }else if(verb==='check'){
-      if(!actions.has(data.action))return fail(400,'Choose a listed check.');
-      for(const k of ['action','version','request','sku','ref','event','time','quote']){
-        if(typeof data[k]==='string'||typeof data[k]==='number')body[k]=data[k];
-      }
-      if(body.action==='close')res.clearCookie(name,opts);
-    }else{
-      method='GET';
-      if(data.check==='ping')endpoint='/api/v1/ping';
-      else if(data.check==='sales'){
-        method='POST';endpoint='/api/v1/sales';
-        if(!data.input||typeof data.input!=='object'||Array.isArray(data.input))return fail(400,'Enter a sale request.');
-        body=data.input;
-      }else if(typeof data.check==='string'&&/^[a-z][a-z0-9_-]{0,40}$/.test(data.check))endpoint+='/data/'+data.check;
-      else return fail(400,'Choose a listed API.');
-    }
-    try{
-      const result=await fetch(upstream+endpoint,{method,redirect:'error',headers,
-        ...(method==='POST'?{body:JSON.stringify(body)}:{}),
-        signal:AbortSignal.timeout(body.action==='stripe'?45000:18000)});
-      if(!result.headers.get('content-type')?.includes('application/json'))
-        return fail(502,'LEMRO did not return JSON. Check the API deployment.');
-      const reply=await result.json();
-      if([401,403].includes(result.status)){
-        res.clearCookie(name,opts);
-        return fail(result.status,reply.message||'Start a new session.');
-      }
-      const ms=Math.round(performance.now()-t);
-      if(verb==='run'){
-        if(result.ok&&(reply.target!==target||reply.mode!=='test'))return fail(502,'The response did not match this test site.');
-        return res.json({method,endpoint,status:result.status,ms,
-          response:result.status>=500?{message:'The API could not complete the request.'}:reply});
-      }
-      if(!result.ok)return fail(result.status,result.status<500&&typeof reply.message==='string'?reply.message:'LEMRO could not finish the check. Refresh before retrying.');
-      if(body.action==='close')return res.json({closed:true});
-      if(reply.target!==target)return fail(502,'Unexpected site. Open a fresh session.');
-      if(opening){
-        if(!credential.test(reply.token||''))return fail(502,'LEMRO did not create a session.');
-        res.cookie(name,reply.token,{...opts,maxAge:30*60*1000});
-        return res.json({opened:true});
-      }
-      if(!Array.isArray(reply.checks)||!Array.isArray(reply.history))return fail(502,'Incomplete diagnostics response.');
-      const {site,course,at,checks,workspace,history,version,via,demo,sample,kind,ledger}=reply;
-      return res.json({site,course,at,checks,workspace,history,version,via,demo,sample,kind,ledger,target,roundtrip:ms});
-    }catch{
-      return fail(502,'Could not reach LEMRO. Refresh before retrying.');
-    }
-  });
-  r.use((_req,res)=>res.status(404).json({message:'Unknown demo route.'}));
-  r.use((err,_req,res,_next)=>res.status(err.status===413?413:400).json({message:'Invalid demo request.'}));
+function router({ upstream = LEMRO, origin = HOST, config } = {}) {
+  const r = express.Router(); let last = null;
+  async function lemro(method, route, body) {
+    const c = settings(config); if (!c) throw new No(503, 'Put LEMRO_WEBSITE_TARGET and LEMRO_WEBSITE_KEY in the backend .env file, then restart it.');
+    let res, data;
+    try {
+      res = await fetch(upstream + route, { method, redirect: 'error', signal: AbortSignal.timeout(10000), headers: { Authorization: 'Bearer ' + c.key, 'X-Lemro-Target': c.target, 'Content-Type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
+      data = await res.json();
+    } catch { throw new No(502, 'LEMRO isn’t answering. Try again in a minute.'); }
+    if (!res.ok) throw new No(res.status < 500 ? res.status : 502, res.status < 500 && typeof data.message === 'string' ? data.message : 'LEMRO had a problem with that.');
+    return data;
+  }
+  /** Everybody looking at once shares one question to LEMRO. */
+  const course = () => { if (!last || last.until < Date.now()) { const ask = lemro('GET', '/api/v1/course?page=/demo'); last = { until: Date.now() + 2000, ask }; ask.catch(() => { last = null; }); } return last.ask; };
+  /** Nothing here books or sells on a real course. LEMRO says which website is the test one. */
+  const testing = async () => { const c = await course(); if (!c.test) throw new No(409, 'This website isn’t the test one in LEMRO, so nothing was sent. Pick it on the Project X page.'); return c; };
+
+  r.use((_req, res, next) => { res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Robots-Tag': 'noindex, nofollow', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "default-src 'none'; style-src 'self'; img-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'" }); next(); });
+  r.get('/', (_req, res) => res.sendFile(path.join(__dirname, 'public/index.html')));
+  r.use('/assets', express.static(path.join(__dirname, 'public'), { index: false, redirect: false }));
+
+  const from = f => async (req, res) => { try { res.json(await f(req.body || {})); } catch (e) { res.status(e.status || 500).json({ message: e.status ? e.message : 'Something broke on this website.' }); } };
+  // A page on another website can't send this header, so it can't book or sell through here.
+  const ours = [(req, res, next) => req.get('Origin') === origin && req.get('X-Backco') === '1' && req.is('application/json') ? next() : res.status(403).json({ message: 'Use the page.' }), express.json({ limit: '2kb' })];
+  r.get('/api/course', from(course));
+  r.post('/api/open', ours, from(async b => {
+    if (b.date != null && !DAY.test(b.date)) throw new No(400, 'Pick a day.');
+    const d = await lemro('POST', '/api/v1/times', { op: 'open', payload: { ...(b.date ? { date: b.date } : {}), next: !b.date, holes: b.holes === 18 ? 18 : 9, players: whole(b.players, 1, 4) ? b.players : 1 } });
+    return { ...d.out.result, online: d.course?.online !== false };
+  }));
+  const act = async (id, token, type, payload) => { const d = await lemro('POST', '/api/v1/times', { op: 'act', id, token, type, payload }); if (!d.out.ok) throw new No(409, d.out.message || 'That didn’t go through.'); return d.out.result; };
+  const owned = b => { if (!OWNER.test(b.id || '') || !OWNER.test(b.token || '')) throw new No(400, 'Load the page again.'); };
+  r.post('/api/book', ours, from(async b => {
+    owned(b); await testing(); const n = whole(b.players, 1, 4) ? b.players : 1, name = typeof b.name === 'string' && b.name.trim().slice(0, 40) || 'Website Test';
+    if (!DAY.test(b.date || '') || !whole(b.time, 0, 1439)) throw new No(400, 'Pick a day and a time.');
+    return act(b.id, b.token, 'booking.create', { date: b.date, first: b.time, holes: b.holes === 18 ? 18 : 9, phone: phone(b.token), players: Array.from({ length: n }, (_, i) => ({ name: i ? `${name} guest ${i}`.slice(0, 40) : name, ride: 'walk' })) });
+  }));
+  r.post('/api/cancel', ours, from(async b => { owned(b); await testing(); if (typeof b.booking !== 'string' || b.booking.length > 40) throw new No(400, 'Pick a booking.'); return act(b.id, b.token, 'booking.cancel', { id: b.booking }); }));
+  r.post('/api/sale', ours, from(async b => {
+    if (!OWNER.test(b.id || '') || !whole(b.cents, 100, 100000)) throw new No(400, 'Put in an amount from $1 to $1,000.');
+    await testing(); await lemro('POST', '/api/v1/sales', { id: b.id, amount_cents: b.cents, channel: 'online', test: true }); return { ok: true, cents: b.cents };
+  }));
+  r.use((_req, res) => res.status(404).json({ message: 'Not found.' }));
+  r.use((err, _req, res, _next) => res.status(err.status === 413 ? 413 : 400).json({ message: 'That didn’t come through right.' }));
   return r;
 }
-module.exports=router;
+module.exports = router;

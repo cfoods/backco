@@ -1,112 +1,24 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#123e34">
-<title>Website &amp; API demo · LEMRO</title>
-<link rel="stylesheet" href="/demo/assets/site.css">
-<script defer src="/demo/assets/site.js"></script>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex, nofollow">
+<title>Test website</title><link rel="stylesheet" href="/demo/assets/site.css"><script src="/demo/assets/site.js" defer></script>
 </head>
 <body>
-<a href="#main" class="skip">Skip to checks</a>
-<header><div class="frame bar">
-  <div class="brand"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="20" fill="#dff5b7"/><path d="M18 6v24m0-23 14 5-14 6" fill="#143e32" stroke="#143e32" stroke-width="1.7"/><path d="M14 24c-9 1-10 7 5 8s19-6 6-8" stroke="#143e32" stroke-width="1.6" fill="none"/></svg>LEMRO</div>
-  <span class="bar-label">Website &amp; API demo</span>
-  <div class="right"><span class="mode">Test environment</span><button id="leave" hidden>End session</button></div>
-</div></header>
-<main id="main" class="frame">
-  <div class="title"><div><div class="eyebrow" id="course">Website &amp; API demo</div><h1 id="site-title">PROJECT X</h1></div>
-    <div class="buttons" hidden id="buttons"><a class="outline" href="https://lemro.us/admin/#/demos" rel="noreferrer" target="_blank">Switch site</a><button class="outline" id="run" hidden>Run all checks</button><button class="primary" id="test-sale">Test a sale</button></div>
-  </div>
-  <div id="flash" role="status" hidden></div>
-  <section class="gateway" id="gate">
-    <div class="cover">
-      <svg viewBox="0 0 650 370" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
-        <rect width="650" height="370" fill="#dde8d6"/>
-        <circle cx="417" cy="121" r="67" fill="#f6edcc"/>
-        <path d="M0 103 55 129 149 73 187 102 214 87 310 151 384 110 449 147 506 121 605 72 650 95V314H0" fill="#9abbab"/>
-        <path d="m111 96 38-23 38 29 27-15 42 29-41-18-10 10-21 1-35-21-9 7-5-5zm460-7 34-17 45 23-29-8-18-5-10 9-7-3" fill="#eff3e7"/>
-        <path d="M0 107q112 30 261 79t389-63v175H0" fill="#648c78"/>
-        <path d="M0 126q173 84 291 86t359-41v151H0" fill="#376853"/>
-        <path d="M0 174q174 61 348 57t302-36v175H0" fill="#70986b"/>
-        <path d="M0 232q241 24 400 8T650 228v142H0" fill="#a8c693"/>
-        <path d="M650 235Q153 265 0 298v72h650" fill="#417659"/>
-        <path d="M0 305q124-48 375-39c167 6 187 35 275 17v87H0" fill="#255641"/>
-        <ellipse cx="350" cy="310" rx="247" ry="24" fill="#5c9260"/>
-        <ellipse cx="375" cy="305" rx="196" ry="18" fill="#92ba76"/>
-        <ellipse cx="437" cy="304" rx="11" ry="3" fill="#143e32"/>
-        <path d="M437 304V150" stroke="#fdf2ce" stroke-width="4"/>
-        <path d="M439 151q36 19 95 26-46 23-95 23" fill="#bd542e"/>
-        <path d="M0 298Q101 341 370 370H0m650-84q-39 44-218 84h218" fill="#103f34"/>
-      </svg>
-    </div>
-    <div class="gate-text"><div class="eyebrow">Backco · Test environment</div><h2 id="welcome">Connecting to LEMRO…</h2>
-      <p id="intro">Checking for an active diagnostics session.</p>
-      <a href="https://lemro.us/admin/#/demos" class="primary" id="login" hidden>Open LEMRO Admin</a>
-      <button id="retry" hidden>Try again</button>
-      <p class="fine">Private, 30-minute sessions. Practice bookings and orders stay separate from the site’s records.</p>
-    </div>
-  </section>
-  <section id="dashboard" hidden>
-    <div class="stats" id="stats"></div>
-    <div class="switch"><nav aria-label="Diagnostic views">
-      <button data-tab="connections" aria-pressed="true">Connections</button>
-      <button data-tab="api" aria-pressed="false">API tests</button>
-      <button data-tab="practice" aria-pressed="false">Practice desk</button>
-      <button data-tab="history" aria-pressed="false">Activity</button>
-    </nav><span id="synced"></span></div>
-    <div id="connections">
-      <div class="tools"><label class="search"><span class="visually">Find a connection</span><input type="search" id="filter" placeholder="Search"></label>
-        <label><span class="visually">Status</span><select id="status"><option value="">All statuses</option><option value="ok">Connected</option><option value="test">Test only</option><option value="setup">Needs setup</option><option value="empty">No data</option><option value="error">Failed</option><option value="changed">Changed</option></select></label>
-        <span id="matches"></span></div>
-      <div class="table"><div class="head line"><span>Connection</span><span>Status</span><span>Response</span><span>Read time</span><span>Action</span></div><div id="list"></div></div>
-      <p class="caption">Read time measures each check inside LEMRO. Open a row to see the data returned and compare changes.</p>
-    </div>
-    <div id="api" hidden>
-      <div class="api-grid">
-        <section class="panel">
-          <div class="eyebrow">Request</div>
-          <h3>Test a connection</h3>
-          <label class="field">API<select id="endpoint"></select></label>
-          <div class="path" id="path"></div>
-          <div id="sale-fields" hidden>
-            <div class="split">
-              <label class="field">Amount ($)<input type="number" id="amount" step="0.01" value="25.00"></label>
-              <label class="field">Channel<select id="channel"><option value="online">Online</option><option value="in_person">In person</option></select></label>
-            </div>
-            <label class="field">Sale ID<input id="sale-id" maxlength="80" autocomplete="off"></label>
-            <p class="sub">A sale ID counts once. Send it again to check for duplicates. For a refund, enter a negative amount with a new ID.</p>
-            <details><summary>Request body</summary><pre id="request-body"></pre></details>
-          </div>
-          <div id="expect">
-            <div class="split">
-              <label class="field">Response field<input id="field" placeholder="site" autocomplete="off"></label>
-              <label class="field">Expected value<input id="expected" autocomplete="off"></label>
-            </div>
-            <p class="sub">Use dots for nested fields. For example, <code>data.golf.nine</code> holds the price of nine holes in cents.</p>
-          </div>
-          <div class="actionrow"><button class="primary" id="send">Send request</button><button class="soft" id="new-id" hidden>New sale ID</button></div>
-        </section>
-        <section class="panel reply">
-          <div class="eyebrow">Response</div>
-          <h3 id="api-heading">Ready to send</h3>
-          <div id="result" role="status"></div>
-          <p id="result-note" class="sub">Send a request to compare the returned value with what you expect. The website key stays on the server.</p>
-          <pre id="response" hidden></pre>
-        </section>
-      </div>
-      <section class="panel ledger">
-        <div class="eyebrow">Separate from real sales</div><h3>Test ledger</h3>
-        <div id="totals"></div><div id="entries"></div>
-      </section>
-    </div>
-    <div id="practice" hidden></div><div id="history" hidden></div>
-  </section>
-  <footer>LEMRO · API demo <span>backco.us/demo/tools</span></footer>
+<header><div><h1 id="name">Loading…</h1><p id="where"></p></div><p id="live" role="status">Connecting to LEMRO</p></header>
+<p id="bad" role="alert" hidden></p>
+<div id="notices"></div>
+<main hidden>
+  <section aria-labelledby="h-prices"><h2 id="h-prices">Prices</h2><p class="quiet" id="hours"></p><ul id="prices"></ul></section>
+  <section aria-labelledby="h-book"><h2 id="h-book">Book a test tee time</h2>
+    <div class="row"><label>Day<input type="date" id="date"></label><label>Holes<select id="holes"><option value="9">9</option><option value="18">18</option></select></label><label>Players<select id="players"><option>1</option><option>2</option><option>3</option><option>4</option></select></label></div>
+    <label>Name<input id="who" value="Website Test" maxlength="30" autocomplete="off"></label>
+    <div id="times" aria-label="Open times"></div><p id="said" role="status"></p>
+    <ul id="mine"></ul></section>
+  <section aria-labelledby="h-sale"><h2 id="h-sale">Make a test sale</h2><p class="quiet">No card and no real money. It shows up on the Project X page in both programs.</p>
+    <div class="row"><label>What they bought<select id="what"></select></label><label>Amount<input id="amount" inputmode="decimal" value="100.00"></label></div>
+    <button id="sell" class="main">Make a test sale</button><p id="sold" role="status"></p></section>
 </main>
-<dialog id="detail" aria-labelledby="detail-title">
-  <div class="dialoghead"><h2 id="detail-title"></h2><button id="close" aria-label="Close">×</button></div>
-  <div id="content"></div>
-</dialog>
-</body></html>
+<footer>This is a test page. Nothing here is a real booking or a real sale.</footer>
+</body>
+</html>
